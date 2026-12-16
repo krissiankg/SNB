@@ -92,6 +92,12 @@ export default function Dashboard() {
   const [tickerInput, setTickerInput] = useState(tickerText);
   const [isTickerActiveInput, setIsTickerActiveInput] = useState(isTickerActive);
 
+  // Le formulaire était figé sur la valeur locale au moment de l'ouverture du
+  // tableau de bord (souvent « activée » par défaut), avant que la vraie valeur
+  // Supabase ne soit chargée. On le resynchronise quand la valeur réelle arrive.
+  React.useEffect(() => { setTickerInput(tickerText); }, [tickerText]);
+  React.useEffect(() => { setIsTickerActiveInput(isTickerActive); }, [isTickerActive]);
+
   const [showCloudSettings, setShowCloudSettings] = useState(false);
   const [tempCloudConfig, setTempCloudConfig] = useState({
     enabled: cloudConfig.enabled,
@@ -497,11 +503,15 @@ export default function Dashboard() {
         {activeTab === 'announcements' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '30px', marginBottom: '30px' }}>
             {/* Scrolling Banner editor */}
-            <form className="form-panel" onSubmit={(e) => {
+            <form className="form-panel" onSubmit={async (e) => {
               e.preventDefault();
-              updateTickerText(tickerInput);
-              updateTickerActive(isTickerActiveInput);
-              showNotification('Banderole déroulante mise à jour avec succès !');
+              try {
+                await updateTickerText(tickerInput);
+                await updateTickerActive(isTickerActiveInput);
+                showNotification('Banderole déroulante mise à jour avec succès !');
+              } catch (err) {
+                showNotification("⚠️ Échec de l'enregistrement sur Supabase : la banderole n'a pas été mise à jour pour les visiteurs. Vérifiez les droits (RLS) de la table site_settings.");
+              }
             }}>
               <h3 style={{ color: 'var(--primary)', fontFamily: 'var(--font-heading)', fontSize: '1.25rem', marginBottom: '16px' }}>
                 Banderole Déroulante (Accueil)

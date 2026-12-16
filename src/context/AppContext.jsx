@@ -357,7 +357,11 @@ export const AppProvider = ({ children }) => {
 
   const [isTickerActive, setIsTickerActive] = useState(() => {
     const saved = localStorage.getItem('snb_ticker_active_v1');
-    return saved !== null ? JSON.parse(saved) : true;
+    if (saved !== null) return JSON.parse(saved);
+    // Si Supabase est configuré, la valeur réelle viendra du cloud : on n'affiche
+    // rien en attendant, pour éviter que la banderole apparaisse un instant.
+    const cfg = getSupabaseConfig();
+    return !(cfg.enabled && cfg.supabaseUrl && cfg.supabaseAnonKey);
   });
 
   const [team, setTeam] = useState(() => {
@@ -633,13 +637,22 @@ export const AppProvider = ({ children }) => {
       const loadSettings = async () => {
         try {
           // Contact settings
+          // fetchCloudSettings renvoie undefined si la clé n'existe pas, et lève
+          // une erreur si la requête échoue (réseau, Supabase indisponible...).
+          // En cas d'erreur on garde la valeur actuelle : on ne réécrit surtout pas
+          // la valeur par défaut dans le cloud, sinon une simple coupure réseau chez
+          // un visiteur écrase le réglage choisi dans le tableau de bord.
           let cloudContact;
+          let contactFetchFailed = false;
           try {
             cloudContact = await fetchCloudSettings(cloudConfig, 'contact');
           } catch (err) {
-            // Non existant settings key
+            contactFetchFailed = true;
+            console.error("Lecture Supabase du contact impossible", err);
           }
-          if (cloudContact === undefined || cloudContact === null) {
+          if (contactFetchFailed) {
+            // on garde l'état actuel
+          } else if (cloudContact === undefined || cloudContact === null) {
             await saveCloudSettings(cloudConfig, 'contact', defaultContact);
             setContact(defaultContact);
           } else {
@@ -648,12 +661,16 @@ export const AppProvider = ({ children }) => {
 
           // Ticker settings
           let cloudTicker;
+          let tickerFetchFailed = false;
           try {
             cloudTicker = await fetchCloudSettings(cloudConfig, 'ticker');
           } catch (err) {
-            // Non existant settings key
+            tickerFetchFailed = true;
+            console.error("Lecture Supabase de la banderole impossible", err);
           }
-          if (cloudTicker === undefined || cloudTicker === null) {
+          if (tickerFetchFailed) {
+            // on garde l'état actuel
+          } else if (cloudTicker === undefined || cloudTicker === null) {
             const defTicker = "⚠️ Événement à venir : Séance de sensibilisation communautaire sur l'alimentation saine et la malnutrition infantile le 10 Juin 2026 à Calavi. | 📢 Adhésions : Les inscriptions pour devenir membre de la Société de Nutrition du Bénin (SNB) sont en cours. Envoyez votre dossier à secretariat@snb.bj !";
             await saveCloudSettings(cloudConfig, 'ticker', defTicker);
             setTickerText(defTicker);
@@ -662,16 +679,21 @@ export const AppProvider = ({ children }) => {
           }
 
           let cloudTickerActive;
+          let tickerActiveFetchFailed = false;
           try {
             cloudTickerActive = await fetchCloudSettings(cloudConfig, 'ticker_active');
           } catch (err) {
-            // Non existant settings key
+            tickerActiveFetchFailed = true;
+            console.error("Lecture Supabase de la visibilité de la banderole impossible", err);
           }
-          if (cloudTickerActive === undefined || cloudTickerActive === null) {
+          if (tickerActiveFetchFailed) {
+            // on garde l'état actuel
+          } else if (cloudTickerActive === undefined || cloudTickerActive === null) {
             await saveCloudSettings(cloudConfig, 'ticker_active', true);
             setIsTickerActive(true);
           } else {
-            setIsTickerActive(cloudTickerActive);
+            // Accepte aussi une valeur saisie à la main en texte ("false") dans Supabase.
+            setIsTickerActive(cloudTickerActive === true || cloudTickerActive === 'true');
           }
         } catch (e) {
           console.error("Échec des paramètres Supabase", e);
@@ -995,6 +1017,7 @@ export const AppProvider = ({ children }) => {
         await saveCloudSettings(cloudConfig, 'ticker', text);
       } catch (e) {
         console.error("Échec d'écriture Supabase pour ticker", e);
+        throw e;
       }
     }
     logActivity("Mise à jour de la banderole", `Nouveau texte : "${text.substring(0, 50)}..."`);
@@ -1007,6 +1030,7 @@ export const AppProvider = ({ children }) => {
         await saveCloudSettings(cloudConfig, 'ticker_active', isActive);
       } catch (e) {
         console.error("Échec d'écriture Supabase pour ticker_active", e);
+        throw e;
       }
     }
     logActivity("Visibilité banderole", `Banderole ${isActive ? 'activée' : 'désactivée'}.`);
