@@ -95,8 +95,10 @@ export default function Dashboard() {
   // Le formulaire était figé sur la valeur locale au moment de l'ouverture du
   // tableau de bord (souvent « activée » par défaut), avant que la vraie valeur
   // Supabase ne soit chargée. On le resynchronise quand la valeur réelle arrive.
-  React.useEffect(() => { setTickerInput(tickerText); }, [tickerText]);
-  React.useEffect(() => { setIsTickerActiveInput(isTickerActive); }, [isTickerActive]);
+  // On ne resynchronise que si l'admin n'a pas de modification en cours.
+  const [isTickerFormDirty, setIsTickerFormDirty] = useState(false);
+  React.useEffect(() => { if (!isTickerFormDirty) setTickerInput(tickerText); }, [tickerText, isTickerFormDirty]);
+  React.useEffect(() => { if (!isTickerFormDirty) setIsTickerActiveInput(isTickerActive); }, [isTickerActive, isTickerFormDirty]);
 
   const [showCloudSettings, setShowCloudSettings] = useState(false);
   const [tempCloudConfig, setTempCloudConfig] = useState({
@@ -505,11 +507,16 @@ export default function Dashboard() {
             {/* Scrolling Banner editor */}
             <form className="form-panel" onSubmit={async (e) => {
               e.preventDefault();
-              try {
-                await updateTickerText(tickerInput);
-                await updateTickerActive(isTickerActiveInput);
+              // Les deux réglages sont indépendants : on tente les deux enregistrements
+              // même si l'un échoue.
+              const results = await Promise.allSettled([
+                updateTickerText(tickerInput),
+                updateTickerActive(isTickerActiveInput)
+              ]);
+              if (results.every(r => r.status === 'fulfilled')) {
+                setIsTickerFormDirty(false);
                 showNotification('Banderole déroulante mise à jour avec succès !');
-              } catch (err) {
+              } else {
                 showNotification("⚠️ Échec de l'enregistrement sur Supabase : la banderole n'a pas été mise à jour pour les visiteurs. Vérifiez les droits (RLS) de la table site_settings.");
               }
             }}>
@@ -523,7 +530,7 @@ export default function Dashboard() {
                   id="ticker"
                   className="form-input" 
                   value={tickerInput}
-                  onChange={(e) => setTickerInput(e.target.value)}
+                  onChange={(e) => { setTickerInput(e.target.value); setIsTickerFormDirty(true); }}
                   placeholder="Ex: ⚠️ Événement à venir : Conférence nationale..."
                 />
               </div>
@@ -532,7 +539,7 @@ export default function Dashboard() {
                   type="checkbox" 
                   id="tickerActive" 
                   checked={isTickerActiveInput}
-                  onChange={(e) => setIsTickerActiveInput(e.target.checked)}
+                  onChange={(e) => { setIsTickerActiveInput(e.target.checked); setIsTickerFormDirty(true); }}
                   style={{ width: '18px', height: '18px', accentColor: 'var(--primary)' }}
                 />
                 <label htmlFor="tickerActive" style={{ fontWeight: '600', color: 'var(--text-color)', cursor: 'pointer' }}>

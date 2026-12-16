@@ -356,12 +356,13 @@ export const AppProvider = ({ children }) => {
   });
 
   const [isTickerActive, setIsTickerActive] = useState(() => {
-    const saved = localStorage.getItem('snb_ticker_active_v1');
-    if (saved !== null) return JSON.parse(saved);
     // Si Supabase est configuré, la valeur réelle viendra du cloud : on n'affiche
-    // rien en attendant, pour éviter que la banderole apparaisse un instant.
+    // rien en attendant (même si le navigateur a une ancienne valeur en cache),
+    // pour éviter que la banderole apparaisse un instant.
     const cfg = getSupabaseConfig();
-    return !(cfg.enabled && cfg.supabaseUrl && cfg.supabaseAnonKey);
+    if (cfg.enabled && cfg.supabaseUrl && cfg.supabaseAnonKey) return false;
+    const saved = localStorage.getItem('snb_ticker_active_v1');
+    return saved !== null ? JSON.parse(saved) : true;
   });
 
   const [team, setTeam] = useState(() => {
@@ -1010,8 +1011,9 @@ export const AppProvider = ({ children }) => {
     logActivity("Suppression d'événement/rapport", `Événement supprimé : "${ev?.title || 'ID ' + id}"`);
   };
 
+  // L'état local n'est mis à jour qu'après un enregistrement Supabase réussi,
+  // pour ne pas afficher une valeur que le cloud a refusée.
   const updateTickerText = async (text) => {
-    setTickerText(text);
     if (cloudConfig.enabled && cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
       try {
         await saveCloudSettings(cloudConfig, 'ticker', text);
@@ -1020,11 +1022,11 @@ export const AppProvider = ({ children }) => {
         throw e;
       }
     }
+    setTickerText(text);
     logActivity("Mise à jour de la banderole", `Nouveau texte : "${text.substring(0, 50)}..."`);
   };
 
   const updateTickerActive = async (isActive) => {
-    setIsTickerActive(isActive);
     if (cloudConfig.enabled && cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey) {
       try {
         await saveCloudSettings(cloudConfig, 'ticker_active', isActive);
@@ -1033,6 +1035,7 @@ export const AppProvider = ({ children }) => {
         throw e;
       }
     }
+    setIsTickerActive(isActive);
     logActivity("Visibilité banderole", `Banderole ${isActive ? 'activée' : 'désactivée'}.`);
   };
 
